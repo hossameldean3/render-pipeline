@@ -27,7 +27,11 @@ def ts(t):
 def transcribe(src, base):
     from faster_whisper import WhisperModel
     model = WhisperModel(opt.get("model", "small"), device="cpu", compute_type="int8")
-    segs, info = model.transcribe(src, language=opt.get("language") or None, vad_filter=True)
+    import numpy as np
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-f", "f32le", "-ac", "1", "-ar", "16000", "-"],
+                         check=True, capture_output=True).stdout
+    audio = np.frombuffer(raw, dtype=np.float32)
+    segs, info = model.transcribe(audio, language=opt.get("language") or None, vad_filter=True)
     out, txt = [], []
     for i, s in enumerate(segs, 1):
         out.append(f"{i}\n{ts(s.start)} --> {ts(s.end)}\n{s.text.strip()}\n")
