@@ -1,0 +1,51 @@
+name: render
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "selftest | transcribe | subtitle | ffmpeg"
+        required: true
+        default: selftest
+      url:
+        description: "Input media URL (not needed for selftest)"
+        required: false
+        default: ""
+      args:
+        description: "Extra options: language=ar model=small ffmpeg='-vf scale=720:-2'"
+        required: false
+        default: ""
+      tag:
+        description: "Release tag for the output (unique per job)"
+        required: false
+        default: ""
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg espeak-ng fonts-noto-core
+          pip install -q faster-whisper
+      - name: Cache whisper models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-models-v1
+      - name: Run job
+        env:
+          JOB: ${{ inputs.job }}
+          URL: ${{ inputs.url }}
+          ARGS: ${{ inputs.args }}
+        run: python render.py
+      - name: Publish output
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag != '' && inputs.tag || format('out-{0}', github.run_id) }}
+        run: |
+          gh release create "$TAG" out/* --title "$TAG" --notes "job=${{ inputs.job }} run=${{ github.run_id }}"
+          echo "url=https://github.com/${{ github.repository }}/releases/tag/$TAG"
