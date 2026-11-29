@@ -41,20 +41,26 @@ def transcribe(src, base):
     json.dump({"language": info.language, "duration": info.duration}, open(base + ".json", "w"))
     print("language", info.language, "duration", info.duration)
 
+FONT = "Noto Sans Arabic"
+def burn(src, srt, out):
+    sh("ffmpeg", "-y", "-i", src, "-vf", "subtitles=%s:force_style='FontName=%s,FontSize=26,Outline=2,MarginV=40'" % (srt, FONT),
+       "-c:a", "copy", out)
+
 if JOB == "selftest":
     sh("espeak-ng", "-w", "t.wav", "This is a test of the render pipeline. One two three.")
     sh("ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=0x101030:s=640x360:d=6", "-i", "t.wav",
        "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "out/selftest.mp4")
     transcribe("t.wav", "out/selftest")
+    # Arabic burn-in check with a fixed Arabic line (tests fonts and right-to-left shaping)
+    open("ar.srt", "w", encoding="utf-8").write("1\n00:00:00,000 --> 00:00:05,000\nمرحبا بكم في قناة البرية عن قرب\nاختبار الترجمة العربية 123\n")
+    burn("out/selftest.mp4", "ar.srt", "out/selftest_arabic_burn.mp4")
 elif JOB == "transcribe":
     fetch(URL, "in.media")
     transcribe("in.media", "out/transcript")
 elif JOB == "subtitle":
     fetch(URL, "in.media")
     transcribe("in.media", "out/transcript")
-    sh("ffmpeg", "-y", "-i", "in.media", "-vf",
-       "subtitles=out/transcript.srt:force_style='FontName=Noto Sans,FontSize=22'",
-       "-c:a", "copy", "out/subtitled.mp4")
+    burn("in.media", "out/transcript.srt", "out/subtitled.mp4")
 elif JOB == "ffmpeg":
     fetch(URL, "in.media")
     extra = shlex.split(opt.get("ffmpeg", ""))
